@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ToDoList</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; padding: 20px; }
+    .container { max-width: 800px; margin: 0 auto; }
+    h1 { text-align: center; margin-bottom: 20px; color: #333; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .toolbar input, .toolbar select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
+    .toolbar input { flex: 1; min-width: 200px; }
+    .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    .btn-primary { background: #007AFF; color: white; }
+    .btn-primary:hover { background: #0056b3; }
+    .btn-success { background: #34C759; color: white; }
+    .btn-danger { background: #FF3B30; color: white; }
+    .btn-secondary { background: #8E8E93; color: white; }
+    .task-list { display: flex; flex-direction: column; gap: 12px; }
+    .task-card { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .task-header { display: flex; align-items: flex-start; gap: 12px; }
+    .task-checkbox { width: 20px; height: 20px; margin-top: 2px; cursor: pointer; }
+    .task-content { flex: 1; }
+    .task-title { font-size: 16px; font-weight: 500; color: #333; margin-bottom: 4px; }
+    .task-title.completed { text-decoration: line-through; color: #999; }
+    .task-description { font-size: 14px; color: #666; margin-bottom: 8px; }
+    .task-meta { display: flex; gap: 12px; font-size: 12px; color: #999; align-items: center; }
+    .task-actions { display: flex; gap: 8px; }
+    .btn-sm { padding: 4px 8px; font-size: 12px; }
+    .attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .attachment { display: flex; align-items: center; gap: 4px; background: #f0f0f0; padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; }
+    .modal.show { display: flex; }
+    .modal-content { background: white; padding: 24px; border-radius: 8px; width: 90%; max-width: 500px; }
+    .modal-title { font-size: 18px; margin-bottom: 16px; font-weight: 500; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; margin-bottom: 4px; font-size: 14px; color: #666; }
+    .form-group input, .form-group textarea { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
+    .form-group textarea { min-height: 80px; resize: vertical; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    .empty { text-align: center; color: #999; padding: 40px; }
+    .due-date { color: #FF9500; }
+    .due-date.overdue { color: #FF3B30; }
+    .preview-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); justify-content: center; align-items: center; z-index: 1000; }
+    .preview-modal.show { display: flex; }
+    .preview-modal-content { width: 90%; height: 90%; position: relative; display: flex; justify-content: center; align-items: center; }
+    .preview-modal-content img { max-width: 100%; max-height: 80vh; object-fit: contain; transition: transform 0.2s; }
+    .preview-modal-content iframe { width: 80vw; height: 80vh; border: none; }
+    .preview-controls { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; background: rgba(0,0,0,0.5); padding: 10px 20px; border-radius: 25px; }
+    .preview-controls button { background: white; border: none; padding: 8px 16px; border-radius: 20px; cursor: pointer; font-size: 14px; }
+    .preview-controls button:hover { background: #eee; }
+    .preview-controls button:active { background: #ddd; }
+    .preview-close { position: absolute; top: 15px; right: 20px; color: white; font-size: 35px; cursor: pointer; background: none; border: none; z-index: 1001; }
+    .pdf-container { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: white; }
+    .pdf-viewer { width: 85vw; height: 80vh; border: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>ToDoList</h1>
+    <div class="toolbar">
+      <input type="text" id="searchInput" placeholder="搜索任务..." oninput="loadTasks()">
+      <select id="statusFilter" onchange="loadTasks()">
+        <option value="all">全部</option>
+        <option value="pending">待完成</option>
+        <option value="completed">已完成</option>
+      </select>
+      <button class="btn btn-primary" onclick="openModal()">+ 新建任务</button>
+    </div>
+    <div id="taskList" class="task-list"></div>
+  </div>
+
+  <div id="taskModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-title" id="modalTitle">新建任务</div>
+      <form id="taskForm">
+        <input type="hidden" id="taskId">
+        <div class="form-group">
+          <label>标题</label>
+          <input type="text" id="taskTitle" required>
+        </div>
+        <div class="form-group">
+          <label>描述</label>
+          <textarea id="taskDescription"></textarea>
+        </div>
+        <div class="form-group">
+          <label>截止日期</label>
+          <input type="datetime-local" id="taskDueDate">
+        </div>
+        <div class="form-group">
+          <label>附件</label>
+          <input type="file" id="taskAttachment" multiple>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeModal()">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="previewModal" class="preview-modal">
+    <button class="preview-close" onclick="closePreview()">&times;</button>
+    <div class="preview-modal-content" id="previewContent"></div>
+    <div class="preview-controls" id="previewControls" style="display:none;">
+      <div id="imageControls">
+        <button onclick="zoomIn()">放大</button>
+        <button onclick="zoomOut()">缩小</button>
+        <button onclick="rotateImage()">旋转</button>
+        <button onclick="resetView()">重置</button>
+      </div>
+      <button onclick="saveFile()">保存</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = '/api/tasks';
+    let currentEditId = null;
+
+    async function loadTasks() {
+      const keyword = document.getElementById('searchInput').value;
+      const status = document.getElementById('statusFilter').value;
+      const params = new URLSearchParams();
+      if (status !== 'all') params.append('status', status);
+      if (keyword) params.append('keyword', keyword);
+      const res = await fetch(`${API_BASE}?${params}`);
+      const tasks = await res.json();
+      renderTasks(tasks);
+    }
+
+    function renderTasks(tasks) {
+      const container = document.getElementById('taskList');
+      if (tasks.length === 0) {
+        container.innerHTML = '<div class="empty">暂无任务</div>';
+        return;
+      }
+      container.innerHTML = tasks.map(task => {
+        const dueDate = task.due_date ? new Date(task.due_date).toLocaleString('zh-CN') : '';
+        const isOverdue = task.due_date && !task.completed && new Date(task.due_date) < new Date();
+        return `
+          <div class="task-card">
+            <div class="task-header">
+              <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} onchange="toggleComplete(${task.id}, this.checked)">
+              <div class="task-content">
+                <div class="task-title ${task.completed ? 'completed' : ''}">${escapeHtml(task.title)}</div>
+                ${task.description ? `<div class="task-description">${escapeHtml(task.description)}</div>` : ''}
+                <div class="task-meta">
+                  ${dueDate ? `<span class="due-date ${isOverdue ? 'overdue' : ''}">截止: ${dueDate}</span>` : ''}
+                  <span>创建于: ${new Date(task.created_at).toLocaleString('zh-CN')}</span>
+                </div>
+                ${task.attachments.length > 0 ? `
+                  <div class="attachments">
+                    ${task.attachments.map(a => `
+                      <div class="attachment">
+                        <span onclick="previewAttachment(${task.id}, ${a.id}, '${escapeHtml(a.filename)}')" style="cursor:pointer;color:#007AFF;">${escapeHtml(a.filename)}</span>
+                        <span onclick="deleteAttachment(${task.id}, ${a.id})" style="cursor:pointer;color:#FF3B30;">×</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+              <div class="task-actions">
+                <button class="btn btn-secondary btn-sm" onclick="editTask(${task.id})">编辑</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteTask(${task.id})">删除</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function toggleComplete(id, completed) {
+      await fetch(`${API_BASE}/${id}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({completed})
+      });
+      loadTasks();
+    }
+
+    async function deleteTask(id) {
+      if (!confirm('确定删除?')) return;
+      await fetch(`${API_BASE}/${id}`, {method: 'DELETE'});
+      loadTasks();
+    }
+
+    function openModal(task = null) {
+      currentEditId = task ? task.id : null;
+      document.getElementById('modalTitle').textContent = task ? '编辑任务' : '新建任务';
+      document.getElementById('taskId').value = task ? task.id : '';
+      document.getElementById('taskTitle').value = task ? task.title : '';
+      document.getElementById('taskDescription').value = task ? task.description : '';
+      document.getElementById('taskDueDate').value = task && task.due_date ? task.due_date.slice(0, 16) : '';
+      document.getElementById('taskAttachment').value = '';
+      document.getElementById('taskModal').classList.add('show');
+    }
+
+    function closeModal() {
+      document.getElementById('taskModal').classList.remove('show');
+    }
+
+    async function editTask(id) {
+      const res = await fetch(API_BASE);
+      const tasks = await res.json();
+      const task = tasks.find(t => t.id === id);
+      if (task) openModal(task);
+    }
+
+    document.getElementById('taskForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('taskTitle').value;
+      const description = document.getElementById('taskDescription').value;
+      const due_date = document.getElementById('taskDueDate').value || null;
+      const files = document.getElementById('taskAttachment').files;
+
+      if (currentEditId) {
+        await fetch(`${API_BASE}/${currentEditId}`, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({title, description, due_date})
+        });
+      } else {
+        const res = await fetch(API_BASE, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({title, description, due_date})
+        });
+        const task = await res.json();
+        currentEditId = task.id;
+      }
+
+      if (files.length > 0) {
+        for (const file of files) {
+          const formData = new FormData();
+          formData.append('file', file);
+          await fetch(`${API_BASE}/${currentEditId}/attachment`, {
+            method: 'POST',
+            body: formData
+          });
+        }
+      }
+
+      closeModal();
+      loadTasks();
+    };
+
+    async function deleteAttachment(taskId, attachmentId) {
+      if (!confirm('确定删除附件?')) return;
+      await fetch(`${API_BASE}/${taskId}/attachment/${attachmentId}`, {method: 'DELETE'});
+      loadTasks();
+    }
+
+    async function previewAttachment(taskId, attachmentId, filename) {
+      const ext = filename.split('.').pop().toLowerCase();
+      const imageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
+      const url = `/api/tasks/${taskId}/attachment/${attachmentId}`;
+      currentPreviewUrl = url;
+      currentFilename = filename;
+      
+      const container = document.getElementById('previewContent');
+      if (imageExts.includes(ext)) {
+        const img = new Image();
+        img.id = 'previewImg';
+        img.onload = () => {
+          const winW = window.innerWidth * 0.85;
+          const winH = window.innerHeight * 0.75;
+          let scale = Math.min(winW / img.naturalWidth, winH / img.naturalHeight);
+          if (scale > 1) scale = 1;
+          currentScale = scale;
+          currentRotation = 0;
+          img.style.transform = `scale(${currentScale}) rotate(${currentRotation}deg)`;
+        };
+        img.src = url;
+        img.alt = filename;
+        container.innerHTML = '';
+        container.appendChild(img);
+        document.getElementById('imageControls').style.display = 'flex';
+        document.getElementById('previewControls').style.display = 'flex';
+      } else if (ext === 'pdf') {
+        container.innerHTML = `<div class="pdf-container"><embed class="pdf-viewer" src="${url}" type="application/pdf"></div>`;
+        document.getElementById('imageControls').style.display = 'none';
+        document.getElementById('previewControls').style.display = 'flex';
+      } else {
+        container.innerHTML = `<iframe src="${url}"></iframe>`;
+        document.getElementById('previewControls').style.display = 'none';
+      }
+      document.getElementById('previewModal').classList.add('show');
+    }
+
+    let currentScale = 1;
+    let currentRotation = 0;
+    let currentPreviewUrl = '';
+    let currentFilename = '';
+
+    function zoomIn() {
+      currentScale *= 1.2;
+      updateImageTransform();
+    }
+
+    function zoomOut() {
+      currentScale /= 1.2;
+      updateImageTransform();
+    }
+
+    function rotateImage() {
+      currentRotation += 90;
+      updateImageTransform();
+    }
+
+    function resetView() {
+      const img = document.getElementById('previewImg');
+      if (img && img.naturalWidth && img.naturalHeight) {
+        const winW = window.innerWidth * 0.85;
+        const winH = window.innerHeight * 0.75;
+        currentScale = Math.min(winW / img.naturalWidth, winH / img.naturalHeight);
+        if (currentScale > 1) currentScale = 1;
+      } else {
+        currentScale = 1;
+      }
+      currentRotation = 0;
+      updateImageTransform();
+    }
+
+    function saveFile() {
+      const a = document.createElement('a');
+      a.href = currentPreviewUrl;
+      a.download = currentFilename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function updateImageTransform() {
+      const img = document.getElementById('previewImg');
+      if (img) {
+        img.style.transform = `scale(${currentScale}) rotate(${currentRotation}deg)`;
+      }
+    }
+
+    function closePreview() {
+      document.getElementById('previewModal').classList.remove('show');
+      currentScale = 1;
+      currentRotation = 0;
+    }
+
+    document.getElementById('previewModal').onclick = (e) => {
+      if (e.target.id === 'previewModal') closePreview();
+    };
+
+    loadTasks();
+  </script>
+</body>
+</html>
