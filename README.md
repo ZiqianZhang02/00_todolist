@@ -1,4 +1,6 @@
-# ToDoList 项目设计文档
+# ToDoList 项目
+
+一个基于 FastAPI + SQLite 的任务管理应用，支持任务的新增、编辑、删除、附件上传、状态筛选和关键词搜索功能。
 
 ## 1. 系统架构
 
@@ -59,7 +61,7 @@
 | filepath | VARCHAR(500) | 文件路径 |
 | created_at | DATETIME | 上传时间 |
 
-## 4. 运行方式
+## 4. 启动方式
 
 ### 后端
 ```bash
